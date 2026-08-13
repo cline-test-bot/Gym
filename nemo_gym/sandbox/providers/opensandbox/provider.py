@@ -642,6 +642,8 @@ class OpenSandboxProvider:
             kwargs["request_timeout"] = timedelta(seconds=request_timeout_s)
         if self._connection.use_server_proxy:
             kwargs["use_server_proxy"] = True
+            if self._connection.api_key is not None:
+                kwargs["headers"] = {"OPEN-SANDBOX-API-KEY": self._connection.api_key}
         if self._connection.keepalive_expiry_s is not None or self._connection.disable_connection_pooling:
             kwargs["transport"] = self._get_transport()
         config = ConnectionConfig(**kwargs)
@@ -1114,12 +1116,12 @@ class OpenSandboxProvider:
             # defaults match the connection that produced this endpoint.
             scheme = connection.get_base_url().split("://", 1)[0]
             endpoint_url = f"{scheme}://{endpoint_url.lstrip('/')}"
-        headers = dict(getattr(resolved, "headers", None) or {})
-        api_key = connection.headers.get("OPEN-SANDBOX-API-KEY")
-        if connection.use_server_proxy and api_key:
-            # Direct endpoints terminate at untrusted sandbox code; only proxy
-            # endpoints may receive server credentials.
-            headers.setdefault("OPEN-SANDBOX-API-KEY", api_key)
+        headers = dict(getattr(connection, "headers", None) or {})
+        headers.update(getattr(resolved, "headers", None) or {})
+        if not getattr(connection, "use_server_proxy", self._connection.use_server_proxy):
+            # Direct endpoints terminate at untrusted sandbox code and must
+            # never receive the management credential.
+            headers.pop("OPEN-SANDBOX-API-KEY", None)
         return SandboxEndpoint(endpoint=endpoint_url, headers=headers)
 
     def _command_retry_count(self) -> int:
